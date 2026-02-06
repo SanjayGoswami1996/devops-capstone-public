@@ -42,7 +42,7 @@ pipeline {
                 script {
                     sshagent([env.SSH_CREDS_ID]) {
                         sh """
-                        ssh -o StrictHostKeyChecking=no root@${params.APP_HOST_IP} << 'EOF'
+                        ssh -o StrictHostKeyChecking=no ubuntu@${params.APP_HOST_IP} << 'EOF'
                             # Login to ECR on the App Host
                             aws ecr get-login-password --region ${env.AWS_REGION} | docker login --username AWS --password-stdin ${env.ECR_URL}
                             
