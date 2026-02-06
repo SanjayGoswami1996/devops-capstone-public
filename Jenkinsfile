@@ -28,7 +28,7 @@ pipeline {
             steps {
                 script {
                     // Authenticates and pushes to ECR [cite: 13]
-                    docker.withRegistry("https://${ECR_URL}", "ecr:${AWS_REGION}:${AWS_CREDS_ID}") { [cite: 10, 13]
+                    docker.withRegistry("https://${ECR_URL}", "ecr:${AWS_REGION}:${env.AWS_CREDS_ID}") {
                         echo "Building image: ${ECR_URL}/${REPO_NAME}:${params.IMAGE_TAG}" [cite: 10, 14]
                         def nodeAppImage = docker.build("${ECR_URL}/${REPO_NAME}:${params.IMAGE_TAG}") [cite: 10, 13]
                         
