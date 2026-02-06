@@ -12,13 +12,13 @@ pipeline {
         REPO_NAME      = "devops-capstone-node-app"
         ECR_URL        = "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
         AWS_CREDS_ID   = 'aws-ecr-creds'
-        // Updated to match your verified credential name
         SSH_CREDS_ID   = 'ubuntu' 
     }
 
     stages {
         stage('Stage 1: Checkout') { 
             steps {
+                // Pulls code from your GitHub repo
                 checkout scm
             }
         }
@@ -26,7 +26,7 @@ pipeline {
         stage('Stage 2: Build & Publish') { 
             steps {
                 script {
-                    // Authenticates and pushes to ECR
+                    // Authenticates with ECR and handles image lifecycle
                     docker.withRegistry("https://${env.ECR_URL}", "ecr:${env.AWS_REGION}:${env.AWS_CREDS_ID}") {
                         echo "Building image: ${env.ECR_URL}/${env.REPO_NAME}:${params.IMAGE_TAG}"
                         def nodeAppImage = docker.build("${env.ECR_URL}/${env.REPO_NAME}:${params.IMAGE_TAG}")
@@ -41,23 +41,27 @@ pipeline {
         stage('Stage 3: Deploy to App Host') {
             steps {
                 script {
+                    // Uses the 'ubuntu' SSH credential to log into the private App Host
                     sshagent([env.SSH_CREDS_ID]) {
                         sh """
                         ssh -o StrictHostKeyChecking=no ubuntu@${params.APP_HOST_IP} << 'EOF'
-                            # 1. Login to ECR on the App Host (using sudo)
+                            # 1. Login to ECR on the App Host using instance IAM role/credentials
                             aws ecr get-login-password --region ${env.AWS_REGION} | sudo docker login --username AWS --password-stdin ${env.ECR_URL}
                             
-                            # 2. Stop and remove the old container if it exists
+                            # 2. Cleanup: Stop and remove existing container if it exists
                             if [ \$(sudo docker ps -aq -f name=node-app) ]; then
                                 echo "Stopping and removing existing container..."
                                 sudo docker stop node-app
                                 sudo docker rm node-app
                             fi
+
+                            # 3. Cleanup: Remove the old image to save space
+                            sudo docker rmi ${env.ECR_URL}/${env.REPO_NAME}:${params.IMAGE_TAG} || true
                             
-                            # 3. Pull the updated image from ECR
+                            # 4. Pull the newly built image
                             sudo docker pull ${env.ECR_URL}/${env.REPO_NAME}:${params.IMAGE_TAG}
                             
-                            # 4. Run the new container on port 8081
+                            # 5. Run the container on port 8081
                             echo "Starting new container on port 8081..."
                             sudo docker run -d --name node-app -p 8081:8081 ${env.ECR_URL}/${env.REPO_NAME}:${params.IMAGE_TAG}
                         EOF
