@@ -3,7 +3,7 @@ pipeline {
 
     parameters {
         string(name: 'IMAGE_TAG', defaultValue: 'latest', description: 'Tag for the Docker image')
-        string(name: 'APP_HOST_IP', defaultValue: '10.0.X.X', description: 'Private IP of the App Server')
+        string(name: 'APP_HOST_IP', defaultValue: '10.0.20.254', description: 'Private IP of the App Server')
     }
 
     environment {
@@ -12,7 +12,8 @@ pipeline {
         REPO_NAME      = "devops-capstone-node-app"
         ECR_URL        = "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
         AWS_CREDS_ID   = 'aws-ecr-creds'
-        SSH_CREDS_ID   = 'app-host-ssh-key' 
+        // Updated to match your verified credential name
+        SSH_CREDS_ID   = 'ubuntu' 
     }
 
     stages {
@@ -42,22 +43,23 @@ pipeline {
                 script {
                     sshagent([env.SSH_CREDS_ID]) {
                         sh """
-                        ssh -v -o StrictHostKeyChecking=no ubuntu@${params.APP_HOST_IP} << 'EOF'
-                            # Login to ECR on the App Host
-                            aws ecr get-login-password --region ${env.AWS_REGION} | docker login --username AWS --password-stdin ${env.ECR_URL}
+                        ssh -o StrictHostKeyChecking=no ubuntu@${params.APP_HOST_IP} << 'EOF'
+                            # 1. Login to ECR on the App Host (using sudo)
+                            aws ecr get-login-password --region ${env.AWS_REGION} | sudo docker login --username AWS --password-stdin ${env.ECR_URL}
                             
-                            # Check for and stop/remove the old container if it exists
-                            if [ \$(docker ps -aq -f name=node-app) ]; then
+                            # 2. Stop and remove the old container if it exists
+                            if [ \$(sudo docker ps -aq -f name=node-app) ]; then
                                 echo "Stopping and removing existing container..."
-                                docker stop node-app
-                                docker rm node-app
+                                sudo docker stop node-app
+                                sudo docker rm node-app
                             fi
                             
-                            # Pull the updated image from ECR
-                            docker pull ${env.ECR_URL}/${env.REPO_NAME}:${params.IMAGE_TAG}
+                            # 3. Pull the updated image from ECR
+                            sudo docker pull ${env.ECR_URL}/${env.REPO_NAME}:${params.IMAGE_TAG}
                             
-                            # Run the new container on port 8081
-                            docker run -d --name node-app -p 8081:8081 ${env.ECR_URL}/${env.REPO_NAME}:${params.IMAGE_TAG}
+                            # 4. Run the new container on port 8081
+                            echo "Starting new container on port 8081..."
+                            sudo docker run -d --name node-app -p 8081:8081 ${env.ECR_URL}/${env.REPO_NAME}:${params.IMAGE_TAG}
                         EOF
                         """
                     }
